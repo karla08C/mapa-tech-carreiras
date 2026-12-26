@@ -20,6 +20,7 @@ interface TransitionToolkitProps {
   dominant: DiscLetter;
   selectedBg: PreviousBackground;
   topAreas: (EntryTechArea & { matchScore: number })[];
+  className?: string;
 }
 
 const READINESS_STORAGE_KEY = 'disc_tech_readiness_checklist_v1';
@@ -64,6 +65,7 @@ export const TransitionToolkit: React.FC<TransitionToolkitProps> = ({
   dominant,
   selectedBg,
   topAreas,
+  className = '',
 }) => {
   const [selectedAreaIdx, setSelectedAreaIdx] = useState(0);
   const [copiedField, setCopiedField] = useState<'headline' | 'about' | null>(null);
@@ -145,7 +147,7 @@ export const TransitionToolkit: React.FC<TransitionToolkitProps> = ({
   if (!activeArea) return null;
 
   return (
-    <div className="space-y-8">
+    <div className={`space-y-8 ${className}`.trim()}>
       {/* A. Guia de Currículo e LinkedIn na Transição */}
       <section className="print-card glass rv p-6 sm:p-8 space-y-6">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200/80 dark:border-slate-800 pb-5">
@@ -157,6 +159,9 @@ export const TransitionToolkit: React.FC<TransitionToolkitProps> = ({
             <p className="text-xs text-slate-600 dark:text-slate-300 mt-1.5 max-w-2xl leading-relaxed">
               Modelo personalizado combinando seu perfil <strong className="font-semibold text-slate-900 dark:text-white">{profile.title}</strong>, sua bagagem anterior e a área escolhida. Edite livremente e copie para o seu perfil.
             </p>
+            <div className="print-only text-[11px] font-mono text-indigo-800 font-semibold mt-1">
+              Modelo personalizado para: {activeArea.title}
+            </div>
           </div>
 
           {/* Switch among Top 3 areas */}
@@ -247,8 +252,11 @@ export const TransitionToolkit: React.FC<TransitionToolkitProps> = ({
                 rows={6}
                 value={aboutDraft}
                 onChange={(e) => setAboutDraft(e.target.value)}
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed focus:border-indigo-500 focus:outline-none resize-y"
+                className="no-print w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3 text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed focus:border-indigo-500 focus:outline-none resize-y"
               />
+              <div className="print-only whitespace-pre-line rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-800 leading-relaxed">
+                {aboutDraft}
+              </div>
             </div>
           </div>
 

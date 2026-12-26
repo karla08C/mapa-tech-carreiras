@@ -60,7 +60,7 @@ export const BEGINNER_QUESTIONS: Question[] = [
     options: [
       { text: "Ir direto para a prática tentando fazer algo real, mesmo errando no início", letter: "D" },
       { text: "Assistir vídeos dinâmicos, trocar experiências com outras pessoas e ver exemplos reais", letter: "I" },
-      { text: "Seguir uma trilha guiada (estilo roadmap.sh) passo a passo, um pouco por dia", letter: "S" },
+      { text: "Seguir uma trilha gratuita e guiada passo a passo, um pouco por dia", letter: "S" },
       { text: "Ler guias completos, manuais e entender toda a lógica por trás antes de aplicar", letter: "C" },
     ],
   },

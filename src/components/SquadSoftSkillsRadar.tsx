@@ -8,6 +8,7 @@ import {
   EyeOff,
   RotateCcw,
   ArrowUpRight,
+  ArrowRight,
   type LucideIcon,
 } from 'lucide-react';
 import { DiscLetter } from '../types/disc';
@@ -215,10 +216,12 @@ const SPRINT_ORDER: DiscLetter[] = ['I', 'C', 'D', 'S'];
 
 interface SquadSoftSkillsRadarProps {
   dominantProfile?: DiscLetter | null;
+  onStartQuiz?: () => void;
 }
 
 export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
   dominantProfile = null,
+  onStartQuiz,
 }) => {
   const [focusedProfile, setFocusedProfile] = useState<DiscLetter>(dominantProfile || 'D');
   const [visibleProfiles, setVisibleProfiles] = useState<Record<DiscLetter, boolean>>({
@@ -380,7 +383,7 @@ export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
         </div>
 
         {/* Main 2-Column Comparison Glass Container */}
-        <div className="glass rv overflow-hidden">
+        <div className="glass rv rv-scale overflow-hidden" data-rv-delay="90">
           {/* Interactive Profile Selector Bar */}
           <div className="px-5 sm:px-7 py-4 border-b border-[var(--line)] flex flex-wrap items-center justify-between gap-3">
             <div
@@ -494,17 +497,19 @@ export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
                         <polygon
                           points={pts}
                           fill="none"
-                          className="stroke-slate-300/80 dark:stroke-slate-700/70"
-                          strokeWidth={lvl === 100 ? '1.25' : '1'}
+                          className="stroke-slate-300 dark:stroke-slate-700"
+                          strokeOpacity={lvl === 100 ? 0.95 : 0.72}
+                          strokeWidth={lvl === 100 ? '1.35' : '1'}
                           strokeDasharray={lvl === 100 ? 'none' : '3 3'}
                         />
                         <text
                           x={cx + 6}
                           y={cy - (lvl / 100) * radius + 11}
-                          className="fill-slate-400 dark:fill-slate-500"
+                          fill="var(--muted)"
                           fontSize="9.5"
                           fontFamily="'JetBrains Mono', ui-monospace, monospace"
-                          fontWeight="500"
+                          fontWeight="600"
+                          opacity="0.85"
                         >
                           {lvl}
                         </text>
@@ -527,11 +532,11 @@ export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
                         className={
                           isHighlighted
                             ? ''
-                            : 'stroke-slate-300/75 dark:stroke-slate-700/75'
+                            : 'stroke-slate-300 dark:stroke-slate-700'
                         }
-                        stroke={isHighlighted ? 'var(--a1)' : undefined}
-                        strokeWidth={isHighlighted ? '2' : '1'}
-                        opacity={isHighlighted ? 0.95 : 0.7}
+                        stroke={isHighlighted ? focusedData.cssVar : undefined}
+                        strokeWidth={isHighlighted ? '2.2' : '1.1'}
+                        opacity={isHighlighted ? 0.95 : 0.78}
                       />
                     );
                   })}
@@ -546,17 +551,17 @@ export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
                         key={`poly-${profile.letter}`}
                         className="transition-opacity duration-200"
                         style={{
-                          opacity: isFocused ? 1 : visibleCount > 1 ? 0.62 : 1,
+                          opacity: isFocused ? 1 : visibleCount > 1 ? 0.78 : 1,
                         }}
                       >
                         <path
                           d={path}
                           fill={profile.cssVar}
-                          fillOpacity={isFocused ? 0.2 : 0.06}
+                          fillOpacity={isFocused ? 0.22 : 0.05}
                           stroke={profile.cssVar}
-                          strokeWidth={isFocused ? 2.6 : 1.5}
+                          strokeWidth={isFocused ? 2.8 : 1.75}
                           strokeLinejoin="round"
-                          strokeDasharray={isFocused ? 'none' : '4 3'}
+                          strokeDasharray={isFocused ? 'none' : '5 4'}
                           className="cursor-pointer transition-all duration-200"
                           onClick={() => handleSelectProfile(profile.letter)}
                         />
@@ -574,15 +579,16 @@ export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
                               r={
                                 isFocused
                                   ? isAxisActive
-                                    ? 6.5
-                                    : 4.8
+                                    ? 7
+                                    : 5.2
                                   : isAxisActive
-                                  ? 4.8
-                                  : 3.2
+                                  ? 5
+                                  : 3.4
                               }
                               fill={profile.cssVar}
-                              className="stroke-white dark:stroke-slate-950 transition-all duration-200 cursor-pointer"
-                              strokeWidth={isFocused ? 2 : 1.3}
+                              stroke="var(--card-solid)"
+                              className="transition-all duration-200 cursor-pointer"
+                              strokeWidth={isFocused ? 2.2 : 1.5}
                               onMouseEnter={() => setHoveredAxis(axis.key)}
                               onMouseLeave={() => setHoveredAxis(null)}
                               onClick={() => {
@@ -596,7 +602,7 @@ export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
                     );
                   })}
 
-                  {/* Interactive Axis Labels */}
+                  {/* Interactive Axis Labels with High-Contrast Optical Halo */}
                   {SOFT_SKILL_AXES.map((axis) => {
                     const labelRadius = radius + 24;
                     const rawX = cx + labelRadius * Math.cos(axis.angle);
@@ -633,7 +639,7 @@ export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
                         aria-pressed={pinnedAxis === axis.key}
                         aria-label={`${axis.label}: ${focusedData.name} pontua ${focusedScore} de 100`}
                         className="cursor-pointer focus:outline-none"
-                        opacity={activeAxisKey && !isHighlighted ? 0.52 : 1}
+                        opacity={activeAxisKey && !isHighlighted ? 0.58 : 1}
                         onMouseEnter={() => setHoveredAxis(axis.key)}
                         onMouseLeave={() => setHoveredAxis(null)}
                         onFocus={() => setHoveredAxis(axis.key)}
@@ -654,11 +660,13 @@ export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
                           textAnchor={textAnchor}
                           fontSize="11.5"
                           fontWeight={isHighlighted ? '700' : '600'}
-                          className={
-                            isHighlighted
-                              ? 'fill-[var(--a1)]'
-                              : 'fill-slate-800 dark:fill-slate-200'
-                          }
+                          fill={isHighlighted ? 'var(--a1)' : 'var(--fg)'}
+                          style={{
+                            paintOrder: 'stroke',
+                            stroke: 'var(--card-solid)',
+                            strokeWidth: 3.5,
+                            strokeLinejoin: 'round',
+                          }}
                         >
                           <tspan x={x} dy="0">
                             {axis.shortLabelLine1}
@@ -673,10 +681,16 @@ export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
                           x={x}
                           y={y + (axis.shortLabelLine2 ? 29 : 15)}
                           textAnchor={textAnchor}
-                          fontSize="10.5"
+                          fontSize="11"
                           fontFamily="'JetBrains Mono', ui-monospace, monospace"
                           fontWeight="700"
                           fill={focusedData.cssVar}
+                          style={{
+                            paintOrder: 'stroke',
+                            stroke: 'var(--card-solid)',
+                            strokeWidth: 3.5,
+                            strokeLinejoin: 'round',
+                          }}
                         >
                           {focusedScore}/100
                         </text>
@@ -684,6 +698,55 @@ export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
                     );
                   })}
                 </svg>
+              </div>
+
+              {/* Explicit Interactive Legend (Solid = Focused vs Dashed = Comparison) */}
+              <div
+                aria-label="Legenda dos perfis exibidos no radar"
+                className="mt-3 pt-3 border-t border-[var(--line)] flex flex-wrap items-center justify-between gap-x-4 gap-y-2 relative z-10"
+              >
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+                  {SQUAD_PROFILES.map((profile) => {
+                    const isFocused = profile.letter === focusedProfile;
+                    const isVisible = visibleProfiles[profile.letter];
+                    return (
+                      <button
+                        key={`legend-${profile.letter}`}
+                        type="button"
+                        onClick={() => handleSelectProfile(profile.letter)}
+                        className="inline-flex items-center gap-2 text-xs transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--a1)] rounded"
+                        style={{ opacity: isVisible ? 1 : 0.42 }}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className="inline-block w-5 h-0"
+                          style={{
+                            borderTopWidth: isFocused ? '2.5px' : '2px',
+                            borderTopStyle: isFocused ? 'solid' : 'dashed',
+                            borderTopColor: profile.cssVar,
+                          }}
+                        />
+                        <span
+                          className={
+                            isFocused
+                              ? 'font-semibold text-[var(--fg)]'
+                              : 'font-medium text-[var(--muted)] hover:text-[var(--fg)]'
+                          }
+                        >
+                          {profile.name}
+                        </span>
+                        {isFocused && (
+                          <span className="mono text-[10px] font-semibold" style={{ color: profile.cssVar }}>
+                            (em foco)
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span className="mono text-[10.5px] text-[var(--muted)]">
+                  Contínua = foco · Tracejada = comparação
+                </span>
               </div>
 
               {/* Interactive Axis Inspector Footer */}
@@ -954,7 +1017,7 @@ export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
                     >
                       {profile.name} · {profile.squadRole}
                     </p>
-                    <p className="text-xs text-[var(--muted)] leading-relaxed font-light">
+                    <p className="text-xs text-[var(--muted)] leading-relaxed font-normal">
                       {profile.sprintStage.summary}
                     </p>
                   </button>
@@ -963,6 +1026,36 @@ export const SquadSoftSkillsRadar: React.FC<SquadSoftSkillsRadarProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Post-Sprint-Cycle Conversion CTA */}
+        {onStartQuiz && (
+          <div
+            className="glass rv rv-scale mt-6 p-6 sm:p-7 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+            data-rv-delay="100"
+          >
+            <div>
+              <p className="mono text-[11px] font-medium text-[var(--a1)] mb-1">
+                Próximo passo · 3 minutos
+              </p>
+              <h3 className="text-base sm:text-lg font-bold text-[var(--fg)]">
+                Descubra qual papel você assume naturalmente em um squad ágil
+              </h3>
+              <p className="text-xs sm:text-sm text-[var(--muted)] mt-1">
+                Veja seu perfil dominante, áreas recomendadas para sua origem e seu plano de 30 dias pronto para aplicar.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onStartQuiz}
+              className="btn-accent inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap shrink-0"
+            >
+              <span>
+                {dominantProfile ? 'Refazer Avaliação de Perfil' : 'Fazer Avaliação de Perfil (3 min)'}
+              </span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
       </div>
     </section>
   );

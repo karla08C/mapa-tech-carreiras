@@ -1,6 +1,16 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
+import { onAuthStateChanged, signOut, User } from 'firebase/auth';
 import { Header, ActiveTab } from './components/Header';
+import { AuthModal } from './components/AuthModal';
 import { DiscLetter, QuizMode, TestRecord } from './types/disc';
+import { auth } from './lib/firebase';
+import {
+  deleteAssessmentFromCloud,
+  ensureUserProfile,
+  saveAssessmentToCloud,
+  subscribeUserAssessments,
+  updateUserPreferences,
+} from './lib/userStore';
 
 const AssessmentQuiz = lazy(() =>
   import('./components/AssessmentQuiz').then((m) => ({ default: m.AssessmentQuiz }))
@@ -23,6 +33,7 @@ import { PROFILES } from './data/discData';
 import { PREVIOUS_BACKGROUNDS } from './data/transitionData';
 import { AmbientLayer } from './components/AmbientLayer';
 import { SquadSoftSkillsRadar } from './components/SquadSoftSkillsRadar';
+import { FaqSection } from './components/FaqSection';
 import { burst, getDiscColor, useVisualEffects } from './utils/visualFx';
 import {
   ArrowRight,
@@ -89,6 +100,77 @@ const LP_ARCHETYPES: ArchetypePreview[] = [
   },
 ];
 
+const BACKGROUND_OUTPUT_PREVIEW: Record<string, string> = {
+  'first-job': 'Ex.: Primeiro emprego → QA, Frontend ou Dados/BI',
+  'admin-finance': 'Ex.: Finanças → Produto, Dados/BI ou FinOps',
+  'sales-marketing': 'Ex.: Vendas/Marketing → Produto, UX/UI ou Dados/BI',
+  'support-hr': 'Ex.: Atendimento/RH → Produto, Suporte & Cloud ou UX',
+  'operations-eng': 'Ex.: Operações/Engenharia → Cloud, Backend ou Dados/BI',
+  'design-arts': 'Ex.: Design/Artes → UX/UI Design, Frontend ou Produto',
+};
+
+interface PreviewTrack {
+  id: string;
+  label: string;
+  targetRole: string;
+  codeBadge: string;
+  weeks: Array<{ week: string; focus: string }>;
+  projectTitle: string;
+  projectDeliverable: string;
+  tools: string;
+}
+
+const PREVIEW_30_DAY_TRACKS: PreviewTrack[] = [
+  {
+    id: 'dados',
+    label: 'Dados & BI',
+    targetRole: 'Analista de Dados / BI Júnior',
+    codeBadge: 'Lógica & SQL',
+    weeks: [
+      { week: 'Semana 1', focus: 'Modelagem básica de planilhas, KPIs de negócio e limpeza de dados.' },
+      { week: 'Semana 2', focus: 'Consultas SQL essenciais (SELECT, JOIN, GROUP BY) em bases reais.' },
+      { week: 'Semana 3', focus: 'Construção de dashboard interativo no Power BI ou Looker Studio.' },
+      { week: 'Semana 4', focus: 'Documentação de insights e publicação do case no LinkedIn e GitHub.' },
+    ],
+    projectTitle: 'Painel Executivo de Vendas e Margem',
+    projectDeliverable:
+      'Dashboard navegável respondendo 5 perguntas de negócio com base pública tratada + resumo executivo de 1 página.',
+    tools: 'Google Sheets · SQL · Power BI / Looker Studio',
+  },
+  {
+    id: 'ux',
+    label: 'UX / UI Design',
+    targetRole: 'Product / UX Designer Júnior',
+    codeBadge: 'Sem código obrigatório',
+    weeks: [
+      { week: 'Semana 1', focus: 'Mapeamento de dores do usuário, fluxo atual e benchmark de telas.' },
+      { week: 'Semana 2', focus: 'Wireframes de baixa fidelidade e arquitetura de informação no Figma.' },
+      { week: 'Semana 3', focus: 'Protótipo clicável com componentes reutilizáveis e teste com 3 pessoas.' },
+      { week: 'Semana 4', focus: 'Estudo de caso estruturado (problema → processo → antes/depois).' },
+    ],
+    projectTitle: 'Redesign de Fluxo de Onboarding',
+    projectDeliverable:
+      'Protótipo interativo no Figma + estudo de caso documentando hipóteses, testes de usabilidade e ganhos de clareza.',
+    tools: 'Figma · Notion · Matriz CSD',
+  },
+  {
+    id: 'qa',
+    label: 'QA / Qualidade',
+    targetRole: 'Analista de QA Júnior',
+    codeBadge: 'Baixa barreira inicial',
+    weeks: [
+      { week: 'Semana 1', focus: 'Fundamentos de testes manuais, cenários felizes e casos de borda.' },
+      { week: 'Semana 2', focus: 'Escrita de plano de testes e reporte de bugs claro (passos + evidência).' },
+      { week: 'Semana 3', focus: 'Validação de APIs com Postman e primeiros testes automatizados simples.' },
+      { week: 'Semana 4', focus: 'Repositório público com plano de testes real e coleção de validações.' },
+    ],
+    projectTitle: 'Plano de Testes E2E de Checkout',
+    projectDeliverable:
+      'Suíte documentada com 15 cenários de teste, 5 relatórios de bug padronizados e coleção Postman publicada no GitHub.',
+    tools: 'GitHub · Postman · Checklist QA',
+  },
+];
+
 export default function App() {
   const [hasManualTheme, setHasManualTheme] = useState<boolean>(() => {
     if (typeof window !== 'undefined') {
@@ -110,10 +192,28 @@ export default function App() {
   const quizMode: QuizMode = 'beginner';
   const [selectedBgId, setSelectedBgId] = useState<string>('first-job');
   const [answers, setAnswers] = useState<DiscLetter[]>([]);
-  const [history, setHistory] = useState<TestRecord[]>([]);
+  const [localHistory, setLocalHistory] = useState<TestRecord[]>([]);
+  const [cloudHistory, setCloudHistory] = useState<TestRecord[]>([]);
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState<boolean>(false);
+  const [profileReadyUid, setProfileReadyUid] = useState<string | null>(null);
+  const [isLoginModalOpen, setIsLoginModalOpen] = useState<boolean>(false);
+  const [loginPromptTitle, setLoginPromptTitle] = useState<string>('Entrar no Mapa Tech');
+  const [pendingAction, setPendingAction] = useState<
+    | { type: 'quiz' }
+    | { type: 'tab'; tab: ActiveTab }
+    | { type: 'coach' }
+    | null
+  >(null);
+  const [syncingLocal, setSyncingLocal] = useState<boolean>(false);
   const [isAiCoachOpen, setIsAiCoachOpen] = useState<boolean>(false);
   const [selectedTargetRole, setSelectedTargetRole] = useState<string>('Primeira Vaga em TI (Júnior / Estágio)');
   const [sharedBanner, setSharedBanner] = useState<{ isShared: boolean; name: string; dominant: DiscLetter } | null>(null);
+
+  const history = user ? cloudHistory : [];
+  const localUnsyncedRecords = user
+    ? localHistory.filter((loc) => !cloudHistory.some((c) => c.id === loc.id))
+    : [];
 
   // Sync data-theme + Tailwind .dark class (light default for crisp white/purple/lemon palette)
   useEffect(() => {
@@ -126,7 +226,7 @@ export default function App() {
     }
   }, [theme, hasManualTheme]);
 
-  useVisualEffects([activeTab, quizActive, answers.length]);
+  useVisualEffects([authReady, Boolean(user), activeTab, quizActive, answers.length]);
 
   // Load history from localStorage or hydrate from share link on mount
   useEffect(() => {
@@ -139,7 +239,7 @@ export default function App() {
           setUserName(decoded.name);
           const reconstructed = buildAnswersFromPercentages(decoded.pct);
           setAnswers(reconstructed);
-          setActiveTab('result');
+          setPendingAction({ type: 'tab', tab: 'result' });
           setSharedBanner({
             isShared: true,
             name: decoded.name,
@@ -151,15 +251,124 @@ export default function App() {
     }
 
     const records = loadTestHistory();
-    setHistory(records);
-    if (records.length > 0 && !userName) {
-      setUserName(records[0].name);
+    setLocalHistory(records);
+    const savedName = records[0]?.name?.trim();
+    if (
+      savedName &&
+      savedName !== 'Profissional Tech' &&
+      savedName !== 'Participante' &&
+      !userName
+    ) {
+      setUserName(savedName);
     }
   }, []);
 
+  // Firebase Auth Readiness Gate
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
+      setUser(firebaseUser);
+      setAuthReady(true);
+      if (!firebaseUser) {
+        setProfileReadyUid(null);
+        setCloudHistory([]);
+        setQuizActive(false);
+        setIsAiCoachOpen(false);
+        setActiveTab('test');
+      }
+    });
+    return unsubscribe;
+  }, []);
+
+  // Automatically resume the screen the user clicked right after signing in
+  useEffect(() => {
+    if (!user || !pendingAction) return;
+    const action = pendingAction;
+    setPendingAction(null);
+    setIsLoginModalOpen(false);
+
+    if (action.type === 'quiz') {
+      setAnswers([]);
+      setQuizActive(true);
+      setActiveTab('test');
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } else if (action.type === 'tab') {
+      if (action.tab === 'test') {
+        setQuizActive(false);
+      }
+      setActiveTab(action.tab);
+      if (typeof window !== 'undefined') {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    } else if (action.type === 'coach') {
+      setIsAiCoachOpen(true);
+    }
+  }, [user, pendingAction]);
+
+  // Ensure Firestore user profile exists once signed in, then unlock live history sync
+  const userUid = user?.uid ?? null;
+  const userVerified = Boolean(user?.emailVerified);
+  useEffect(() => {
+    if (!authReady || !user || !userUid || !userVerified) {
+      setProfileReadyUid(null);
+      return;
+    }
+
+    let cancelled = false;
+    void ensureUserProfile(user, userName, selectedBgId)
+      .then((cloudProfile) => {
+        if (cancelled || !cloudProfile) return;
+        setProfileReadyUid(userUid);
+        setUserName((prev) =>
+          prev.trim() ? prev : cloudProfile.displayName !== 'Participante' ? cloudProfile.displayName : ''
+        );
+        setSelectedBgId((prev) => (prev === 'first-job' ? cloudProfile.selectedBgId : prev));
+      })
+      .catch((err) => {
+        console.error('Erro ao inicializar perfil na nuvem:', err);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [authReady, userUid, userVerified]);
+
+  // Subscribe to cloud assessments only after auth & parent user document are ready
+  useEffect(() => {
+    if (!authReady || !userUid || !userVerified || profileReadyUid !== userUid) return;
+    const unsubscribe = subscribeUserAssessments(
+      userUid,
+      (records) => {
+        setCloudHistory(records);
+      },
+      (err) => {
+        console.error('Erro ao sincronizar histórico na nuvem:', err);
+      }
+    );
+    return unsubscribe;
+  }, [authReady, userUid, userVerified, profileReadyUid]);
+
+  const [previewTrackId, setPreviewTrackId] = useState<string>('dados');
+  const activePreviewTrack =
+    PREVIEW_30_DAY_TRACKS.find((t) => t.id === previewTrackId) || PREVIEW_30_DAY_TRACKS[0];
+
   const currentResult = answers.length > 0 ? calculateDiscResult(answers) : null;
 
+  const openLoginGate = (
+    title: string,
+    action: { type: 'quiz' } | { type: 'tab'; tab: ActiveTab } | { type: 'coach' } | null = null
+  ) => {
+    setLoginPromptTitle(title);
+    setPendingAction(action);
+    setIsLoginModalOpen(true);
+  };
+
   const navigateToTab = (tab: ActiveTab) => {
+    if (tab !== 'test' && !user) {
+      openLoginGate('Entre para acessar esta tela', { type: 'tab', tab });
+      return;
+    }
     if (tab === 'test') {
       setQuizActive(false);
     }
@@ -176,9 +385,11 @@ export default function App() {
     setActiveTab('result');
 
     const result = calculateDiscResult(completedAnswers);
+    const resolvedName =
+      userName.trim() || user?.displayName?.trim() || 'Participante';
     const newRecord: TestRecord = {
       id: crypto.randomUUID(),
-      name: userName.trim() || 'Profissional Tech',
+      name: resolvedName,
       date: new Date().toISOString(),
       dominant: result.dominant,
       secondary: result.secondary,
@@ -186,13 +397,34 @@ export default function App() {
       mode: quizMode,
     };
     saveTestRecord(newRecord);
-    setHistory(loadTestHistory());
+    setLocalHistory(loadTestHistory());
+
+    if (user && user.emailVerified) {
+      void (async () => {
+        try {
+          if (profileReadyUid !== user.uid) {
+            await ensureUserProfile(user, resolvedName, selectedBgId);
+            setProfileReadyUid(user.uid);
+          } else {
+            await updateUserPreferences(user, resolvedName, selectedBgId);
+          }
+          await saveAssessmentToCloud(user, newRecord, selectedBgId);
+        } catch (err) {
+          console.error('Erro ao salvar resultado na nuvem:', err);
+        }
+      })();
+    }
+
     window.setTimeout(() => {
       burst(getDiscColor(result.dominant, theme));
     }, 140);
   };
 
   const handleStartQuiz = () => {
+    if (!user) {
+      openLoginGate('Entre para iniciar o teste', { type: 'quiz' });
+      return;
+    }
     setAnswers([]);
     setQuizActive(true);
     setActiveTab('test');
@@ -209,10 +441,45 @@ export default function App() {
   };
 
   const handleDeleteHistory = (id: string) => {
-    const updated = deleteTestRecord(id);
-    setHistory(updated);
-    if (updated.length === 0 && activeTab === 'history') {
+    const updatedLocal = deleteTestRecord(id);
+    setLocalHistory(updatedLocal);
+
+    if (user && user.emailVerified) {
+      void deleteAssessmentFromCloud(user.uid, id).catch((err) => {
+        console.error('Erro ao excluir resultado na nuvem:', err);
+      });
+    } else if (updatedLocal.length === 0 && activeTab === 'history') {
       setActiveTab(answers.length > 0 ? 'result' : 'test');
+    }
+  };
+
+  const handleSyncLocalToCloud = async () => {
+    if (!user || !user.emailVerified || localUnsyncedRecords.length === 0) return;
+    setSyncingLocal(true);
+    try {
+      if (profileReadyUid !== user.uid) {
+        await ensureUserProfile(user, userName, selectedBgId);
+        setProfileReadyUid(user.uid);
+      }
+      for (const rec of localUnsyncedRecords.slice(0, 20)) {
+        await saveAssessmentToCloud(user, rec, selectedBgId);
+      }
+    } catch (err) {
+      console.error('Erro ao importar resultados locais para a nuvem:', err);
+    } finally {
+      setSyncingLocal(false);
+    }
+  };
+
+  const handleSignOut = async () => {
+    try {
+      await signOut(auth);
+      setCloudHistory([]);
+      setProfileReadyUid(null);
+      setQuizActive(false);
+      setActiveTab('test');
+    } catch (err) {
+      console.error('Erro ao sair da conta:', err);
     }
   };
 
@@ -245,6 +512,11 @@ export default function App() {
     ? LP_ARCHETYPES.find((a) => a.letter === currentResult.secondary) || LP_ARCHETYPES[1]
     : null;
 
+  const handleToggleTheme = () => {
+    setHasManualTheme(true);
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
+  };
+
   return (
     <div className="min-h-screen text-[var(--fg)] flex flex-col font-sans relative transition-colors">
       <AmbientLayer />
@@ -260,13 +532,14 @@ export default function App() {
         activeTab={activeTab}
         onSelectTab={navigateToTab}
         onStartQuiz={handleStartQuiz}
-        hasResult={answers.length > 0}
+        hasResult={Boolean(user && answers.length > 0)}
         historyCount={history.length}
         theme={theme}
-        onToggleTheme={() => {
-          setHasManualTheme(true);
-          setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
-        }}
+        onToggleTheme={handleToggleTheme}
+        user={user}
+        authReady={authReady}
+        onOpenLogin={() => openLoginGate('Entrar no Mapa Tech', null)}
+        onSignOut={() => void handleSignOut()}
       />
 
       {/* Shared Profile Notification Banner */}
@@ -328,7 +601,7 @@ export default function App() {
           {/* TAB: TEST / ASSESSMENT LP */}
           {activeTab === 'test' && (
             <>
-              {quizActive ? (
+              {quizActive && user ? (
                 <AssessmentQuiz
                   userName={userName}
                   quizMode={quizMode}
@@ -342,32 +615,37 @@ export default function App() {
                     <div className="max-w-6xl mx-auto px-4 sm:px-6">
                       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
                         {/* Left Column: Editorial Headline + Metrics */}
-                        <div className="lg:col-span-7 rv text-left">
-                          <p className="mono text-xs font-medium text-[var(--a1)] mb-4">
-                            Mapa Tech · Diagnóstico de Carreira em Tecnologia
-                          </p>
+                        <div className="lg:col-span-7 text-left">
+                          <div className="rv" data-rv-delay="40">
+                            <p className="mono text-xs font-medium text-[var(--a1)] mb-4">
+                              Mapa Tech · Diagnóstico de Carreira em Tecnologia
+                            </p>
 
-                          <h1
-                            className="font-bold tracking-tight text-[var(--fg)] mb-5 text-balance"
-                            style={{
-                              fontSize: 'clamp(2rem, 3.8vw, 3.15rem)',
-                              lineHeight: 1.09,
-                            }}
-                          >
-                            Encontre a porta de entrada certa na tecnologia —{' '}
-                            <span className="text-[var(--a1)]">
-                              sem começar do zero.
-                            </span>
-                          </h1>
+                            <h1
+                              className="font-extrabold tracking-tight text-[var(--fg)] mb-5 text-balance"
+                              style={{
+                                fontSize: 'clamp(2.2rem, 4.2vw, 3.45rem)',
+                                lineHeight: 1.08,
+                              }}
+                            >
+                              Encontre a porta de entrada certa na tecnologia —{' '}
+                              <span className="text-[var(--a1)]">
+                                sem começar do zero.
+                              </span>
+                            </h1>
 
-                          <p className="text-base sm:text-[17px] text-[var(--muted)] leading-relaxed mb-8 max-w-xl font-normal">
-                            Você não precisa virar programador(a) para construir uma carreira em TI. Em 3 minutos, cruzamos seu perfil comportamental com a sua experiência atual para revelar suas áreas de maior vantagem competitiva, com plano de 30 dias e 1º projeto de portfólio.
-                          </p>
+                            <p className="text-base sm:text-[17px] text-[var(--muted)] leading-relaxed mb-8 max-w-xl font-normal">
+                              Você não precisa virar programador(a) para construir uma carreira em TI. Em 3 minutos, cruzamos seu perfil comportamental com a sua experiência atual para revelar suas áreas de maior vantagem competitiva, com plano de 30 dias e 1º projeto de portfólio.
+                            </p>
+                          </div>
 
                           {/* Clean Hairline Key Figures Strip */}
-                          <div className="grid grid-cols-3 gap-4 sm:gap-6 pt-6 border-t border-[var(--line)] max-w-lg">
+                          <div
+                            className="rv grid grid-cols-3 gap-4 sm:gap-6 pt-6 border-t border-[var(--line)] max-w-lg"
+                            data-rv-delay="200"
+                          >
                             <div>
-                              <span className="block font-[Unbounded] text-xl sm:text-2xl font-semibold text-[var(--fg)] tabular-nums">
+                              <span className="block font-display text-2xl sm:text-[26px] font-bold text-[var(--fg)] tabular-nums tracking-tight">
                                 20
                               </span>
                               <span className="block text-xs text-[var(--muted)] mt-1 leading-snug">
@@ -375,7 +653,7 @@ export default function App() {
                               </span>
                             </div>
                             <div className="pl-4 sm:pl-6 border-l border-[var(--line)]">
-                              <span className="block font-[Unbounded] text-xl sm:text-2xl font-semibold text-[var(--fg)] tabular-nums">
+                              <span className="block font-display text-2xl sm:text-[26px] font-bold text-[var(--fg)] tabular-nums tracking-tight">
                                 8
                               </span>
                               <span className="block text-xs text-[var(--muted)] mt-1 leading-snug">
@@ -383,7 +661,7 @@ export default function App() {
                               </span>
                             </div>
                             <div className="pl-4 sm:pl-6 border-l border-[var(--line)]">
-                              <span className="block font-[Unbounded] text-xl sm:text-2xl font-semibold text-[var(--fg)] tabular-nums">
+                              <span className="block font-display text-2xl sm:text-[26px] font-bold text-[var(--fg)] tabular-nums tracking-tight">
                                 3 min
                               </span>
                               <span className="block text-xs text-[var(--muted)] mt-1 leading-snug">
@@ -394,7 +672,7 @@ export default function App() {
                         </div>
 
                         {/* Right Column: Elevated Quick-Start Form Card */}
-                        <div className="lg:col-span-5 rv">
+                        <div className="lg:col-span-5 rv rv-scale" data-rv-delay="130">
                           <div className="glass p-6 sm:p-7 relative overflow-hidden">
                             <div
                               aria-hidden="true"
@@ -420,14 +698,15 @@ export default function App() {
                                   htmlFor="name-input"
                                   className="block text-xs font-semibold text-[var(--fg)] mb-1.5"
                                 >
-                                  Como prefere ser chamado(a)?
+                                  Como prefere ser chamado(a)?{' '}
+                                  <span className="font-normal text-[var(--muted)]">(opcional)</span>
                                 </label>
                                 <input
                                   id="name-input"
                                   type="text"
                                   value={userName}
                                   onChange={(e) => setUserName(e.target.value)}
-                                  placeholder="Ex: Lucas, Camila, Rafael..."
+                                  placeholder="Ex.: Carla, Lucas..."
                                   maxLength={60}
                                   className="w-full px-4 py-3 text-sm rounded-xl border border-[var(--line)] bg-white/80 dark:bg-white/[0.05] text-[var(--fg)] placeholder:text-[var(--muted)]/65 focus:border-[var(--a1)] focus:outline-none focus:ring-2 focus:ring-[var(--a1)]/25 transition"
                                 />
@@ -438,13 +717,13 @@ export default function App() {
                                   htmlFor="bg-select"
                                   className="block text-xs font-semibold text-[var(--fg)] mb-1.5"
                                 >
-                                  Qual é o seu ponto de partida hoje?
+                                  De qual área você vem?
                                 </label>
                                 <select
                                   id="bg-select"
                                   value={selectedBgId}
                                   onChange={(e) => setSelectedBgId(e.target.value)}
-                                  className="w-full px-4 py-3 text-sm rounded-xl border border-[var(--line)] bg-white/80 dark:bg-[#0f1128] text-[var(--fg)] focus:border-[var(--a1)] focus:outline-none focus:ring-2 focus:ring-[var(--a1)]/25 transition cursor-pointer"
+                                  className="w-full px-4 py-3 text-sm rounded-xl border border-[var(--line)] bg-white/80 dark:bg-[#0f172a] text-[var(--fg)] focus:border-[var(--a1)] focus:outline-none focus:ring-2 focus:ring-[var(--a1)]/25 transition cursor-pointer"
                                 >
                                   {PREVIOUS_BACKGROUNDS.map((bg) => (
                                     <option key={bg.id} value={bg.id}>
@@ -455,7 +734,7 @@ export default function App() {
                               </div>
                             </div>
 
-                            {/* Primary Action + Quiet Secondary Link */}
+                            {/* Primary Action + Output Preview Hint + Quiet Secondary Link */}
                             <div className="space-y-3">
                               <button
                                 type="button"
@@ -470,10 +749,18 @@ export default function App() {
                                 <ArrowRight className="w-4 h-4" aria-hidden="true" />
                               </button>
 
+                              <p className="text-xs text-[var(--muted)] text-center leading-snug pt-0.5">
+                                <span className="mono font-medium text-[var(--a1)]">
+                                  Saída esperada:
+                                </span>{' '}
+                                {BACKGROUND_OUTPUT_PREVIEW[selectedBgId] ||
+                                  'Ex.: Finanças → Produto, Dados/BI ou FinOps'}
+                              </p>
+
                               <button
                                 type="button"
                                 onClick={() => navigateToTab('transition')}
-                                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)] hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
+                                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-[var(--muted)] hover:text-[var(--fg)] hover:bg-black/[0.03] dark:hover:bg-white/[0.04] transition-colors cursor-pointer"
                               >
                                 <SlidersHorizontal className="w-3.5 h-3.5 text-[var(--a1)]" aria-hidden="true" />
                                 <span>Ou explorar direto no Simulador &amp; Carreiras</span>
@@ -603,13 +890,14 @@ export default function App() {
                           return (
                             <div
                               key={arq.letter}
+                              data-rv-delay={idx * 85}
                               onClick={(e) =>
                                 burst(getDiscColor(arq.letter, theme), {
                                   x: e.clientX,
                                   y: e.clientY,
                                 })
                               }
-                              className="glass tilt rv p-6 flex flex-col justify-between cursor-pointer relative overflow-hidden"
+                              className="glass tilt rv rv-scale p-6 flex flex-col justify-between cursor-pointer relative overflow-hidden"
                               style={
                                 isDominant
                                   ? {
@@ -677,39 +965,65 @@ export default function App() {
                       </div>
 
                       {/* Visual Explanatory Note about the Behavioral Profile Methodology Engine */}
+                      {/* Mid-Page CTA right after the 4 Behavioral Profiles */}
+                      <div className="glass rv p-5 sm:p-6 mb-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+                        <div>
+                          <h3 className="text-base sm:text-lg font-bold text-[var(--fg)]">
+                            Qual desses 4 perfis domina seu estilo hoje?
+                          </h3>
+                          <p className="text-xs sm:text-sm text-[var(--muted)] mt-1">
+                            Responda 20 situações do dia a dia e descubra sua combinação dominante e as portas de entrada mais compatíveis.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleStartQuiz}
+                          className="btn-accent inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                        >
+                          <span>
+                            {currentResult ? 'Refazer Avaliação (3 min)' : 'Descobrir meu perfil (3 min)'}
+                          </span>
+                          <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      {/* Visual Explanatory Note + Self-Assessment Disclaimer */}
                       <aside
                         aria-label="Nota metodológica do Mapa Tech"
                         className="glass rv p-5 sm:p-6 mb-8 flex flex-col sm:flex-row items-start gap-4"
                         style={{
                           borderColor: 'rgba(var(--pc), 0.3)',
                           background:
-                            'linear-gradient(135deg, rgba(var(--pc), 0.07), var(--card))',
+                            'linear-gradient(135deg, rgba(var(--pc), 0.06), var(--card))',
                         }}
                       >
                         <div
                           className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border"
                           style={{
-                            backgroundColor: 'rgba(var(--pc), 0.13)',
+                            backgroundColor: 'rgba(var(--pc), 0.12)',
                             color: 'var(--a1)',
-                            borderColor: 'rgba(var(--pc), 0.28)',
+                            borderColor: 'rgba(var(--pc), 0.25)',
                           }}
                         >
                           <BrainCircuit className="w-5 h-5" aria-hidden="true" />
                         </div>
-                        <div className="space-y-1">
+                        <div className="space-y-1.5">
                           <p className="mono text-[11px] font-medium text-[var(--a1)]">
                             Base metodológica · Motor do Mapa Tech
                           </p>
                           <p className="text-xs sm:text-sm text-[var(--fg)] leading-relaxed">
-                            O motor do <strong>Mapa Tech</strong> utiliza a metodologia consolidada de{' '}
+                            O motor do <strong>Mapa Tech</strong> utiliza a metodologia de{' '}
                             <strong>análise de perfil comportamental</strong> — traduzida em linguagem prática nos perfis{' '}
-                            <strong>Executor, Conector, Consistente e Analítico</strong> — para cruzar sua forma natural de agir, resolver problemas e colaborar com a sua experiência anterior, guiando sua escolha de carreira em tecnologia com clareza.
+                            <strong>Executor, Conector, Consistente e Analítico</strong> — para cruzar sua forma natural de agir, resolver problemas e colaborar com a sua área de origem.
+                          </p>
+                          <p className="text-xs text-[var(--muted)] leading-relaxed">
+                            Nota: trata-se de uma ferramenta de autoavaliação orientativa para planejamento de estudos e carreira em tecnologia, sem caráter clínico ou psicométrico.
                           </p>
                         </div>
                       </aside>
 
-                      {/* Unified Editorial 3-Pillar Strip (Avoids Card-Sprawl) */}
-                      <div className="glass rv overflow-hidden">
+                      {/* Unified Editorial 3-Pillar Strip */}
+                      <div className="glass rv overflow-hidden mb-8">
                         <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--line)]">
                           <div className="p-6 sm:p-7">
                             <div className="flex items-center justify-between mb-3">
@@ -758,8 +1072,115 @@ export default function App() {
                               Plano 30 dias + trilha prática
                             </h3>
                             <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed font-normal">
-                              Receba seu 1º projeto de portfólio e trilha interativa conectada ao roadmap.sh para estudar com direção.
+                              Receba seu 1º projeto de portfólio e uma trilha gratuita e guiada (via roadmap.sh) passo a passo para estudar com direção.
                             </p>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Preview Card: Plano de 30 Dias + 1º Projeto de Portfólio */}
+                      <div className="glass rv rv-scale overflow-hidden" data-rv-delay="60">
+                        <div className="px-6 sm:px-7 py-5 border-b border-[var(--line)] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                          <div>
+                            <p className="mono text-[11px] font-medium text-[var(--a1)] mb-1">
+                              Prévia do que você desbloqueia no relatório
+                            </p>
+                            <h3 className="text-lg sm:text-xl font-bold text-[var(--fg)]">
+                              Plano de 30 Dias + 1º Projeto de Portfólio
+                            </h3>
+                          </div>
+
+                          <div
+                            className="inline-flex items-center gap-1 p-1 rounded-xl bg-slate-900/[0.04] dark:bg-white/[0.05] border border-[var(--line)] self-start"
+                            role="tablist"
+                            aria-label="Escolher área de exemplo para prévia do plano de 30 dias"
+                          >
+                            {PREVIEW_30_DAY_TRACKS.map((track) => {
+                              const isSelected = track.id === activePreviewTrack.id;
+                              return (
+                                <button
+                                  key={track.id}
+                                  type="button"
+                                  role="tab"
+                                  aria-selected={isSelected}
+                                  onClick={() => setPreviewTrackId(track.id)}
+                                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer whitespace-nowrap shrink-0 ${
+                                    isSelected
+                                      ? 'bg-white dark:bg-slate-800 text-[var(--a1)] shadow-xs'
+                                      : 'text-[var(--muted)] hover:text-[var(--fg)]'
+                                  }`}
+                                >
+                                  {track.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+
+                        <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--line)]">
+                          {/* Left: 4-Week Roadmap Preview */}
+                          <div className="lg:col-span-7 p-6 sm:p-7">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                              <span className="text-xs font-semibold text-[var(--fg)]">
+                                Rota sugerida · {activePreviewTrack.targetRole}
+                              </span>
+                              <span className="mono text-[11px] text-[var(--muted)]">
+                                {activePreviewTrack.codeBadge} · Trilha gratuita e guiada
+                              </span>
+                            </div>
+
+                            <ol className="divide-y divide-[var(--line)]">
+                              {activePreviewTrack.weeks.map((item) => (
+                                <li
+                                  key={item.week}
+                                  className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-4"
+                                >
+                                  <span className="mono text-xs font-semibold text-[var(--a1)] shrink-0 sm:w-24 tabular-nums">
+                                    {item.week}
+                                  </span>
+                                  <span className="text-xs sm:text-sm text-[var(--fg)] leading-relaxed">
+                                    {item.focus}
+                                  </span>
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+
+                          {/* Right: 1st Portfolio Project Deliverable */}
+                          <div className="lg:col-span-5 p-6 sm:p-7 flex flex-col justify-between bg-slate-900/[0.015] dark:bg-white/[0.02]">
+                            <div className="space-y-3">
+                              <p className="mono text-[11px] font-medium text-[var(--a2)]">
+                                1º Projeto de Portfólio (Semana 4)
+                              </p>
+                              <h4 className="text-base sm:text-lg font-bold text-[var(--fg)]">
+                                {activePreviewTrack.projectTitle}
+                              </h4>
+                              <p className="text-xs sm:text-sm text-[var(--muted)] leading-relaxed">
+                                {activePreviewTrack.projectDeliverable}
+                              </p>
+                              <div className="pt-3 border-t border-[var(--line)]">
+                                <span className="block mono text-[11px] text-[var(--muted)] mb-1">
+                                  Ferramentas usadas
+                                </span>
+                                <span className="text-xs font-medium text-[var(--fg)]">
+                                  {activePreviewTrack.tools}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="pt-5 mt-5 border-t border-[var(--line)] flex items-center justify-between gap-3">
+                              <span className="text-xs text-[var(--muted)]">
+                                Personalizado ao final do teste
+                              </span>
+                              <button
+                                type="button"
+                                onClick={handleStartQuiz}
+                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--a1)] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                <span>Gerar meu plano</span>
+                                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -767,14 +1188,23 @@ export default function App() {
                   </section>
 
                   {/* COMPARATIVO DE SOFT SKILLS NO SQUAD ÁGIL (RADAR) */}
-                  <SquadSoftSkillsRadar dominantProfile={currentResult?.dominant ?? null} />
+                  <SquadSoftSkillsRadar
+                    dominantProfile={currentResult?.dominant ?? null}
+                    onStartQuiz={handleStartQuiz}
+                  />
+
+                  {/* PERGUNTAS FREQUENTES (FAQ) SOBRE DISC EM TI */}
+                  <FaqSection
+                    onStartQuiz={handleStartQuiz}
+                    hasResult={Boolean(currentResult)}
+                  />
                 </div>
               )}
             </>
           )}
 
-          {/* TAB: SIMULADOR & CARREIRAS */}
-          {activeTab === 'transition' && (
+          {/* TAB: SIMULADOR & CARREIRAS (Auth Required) */}
+          {user && activeTab === 'transition' && (
             <TransitionExplorer
               userPct={currentResult?.pct || null}
               userName={userName}
@@ -785,8 +1215,8 @@ export default function App() {
             />
           )}
 
-          {/* TAB: RESULT REPORT */}
-          {activeTab === 'result' && currentResult && (
+          {/* TAB: RESULT REPORT (Auth Required) */}
+          {user && activeTab === 'result' && currentResult && (
             <ResultReport
               name={userName}
               dominant={currentResult.dominant}
@@ -801,13 +1231,17 @@ export default function App() {
             />
           )}
 
-          {/* TAB: HISTORY */}
-          {activeTab === 'history' && (
+          {/* TAB: HISTORY (Auth Required) */}
+          {user && activeTab === 'history' && (
             <HistoryComparison
               records={history}
               onDeleteRecord={handleDeleteHistory}
               onSelectRecord={handleSelectRecordFromHistory}
               onStartNewTest={() => handleStartQuiz()}
+              user={user}
+              localUnsyncedCount={localUnsyncedRecords.length}
+              syncingLocal={syncingLocal}
+              onSyncLocalToCloud={() => void handleSyncLocalToCloud()}
             />
           )}
         </Suspense>
@@ -835,7 +1269,7 @@ export default function App() {
             </div>
           </div>
 
-          <div className="flex items-center gap-4 text-xs text-[var(--muted)]">
+          <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-[var(--muted)]">
             <button
               type="button"
               onClick={() => navigateToTab('test')}
@@ -854,6 +1288,20 @@ export default function App() {
             <span aria-hidden="true">·</span>
             <button
               type="button"
+              onClick={() => {
+                setQuizActive(false);
+                setActiveTab('test');
+                window.setTimeout(() => {
+                  document.getElementById('faq')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 60);
+              }}
+              className="hover:text-[var(--a1)] font-medium transition cursor-pointer"
+            >
+              Perguntas Frequentes
+            </button>
+            <span aria-hidden="true">·</span>
+            <button
+              type="button"
               onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
               className="hover:text-[var(--a1)] font-medium transition cursor-pointer"
             >
@@ -864,7 +1312,7 @@ export default function App() {
       </footer>
 
       {/* AI Coaching Modal */}
-      {isAiCoachOpen && (
+      {user && isAiCoachOpen && (
         <Suspense fallback={null}>
           <AiCoachModal
             isOpen={isAiCoachOpen}
@@ -878,6 +1326,16 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      {/* Simple Google Login Modal */}
+      <AuthModal
+        isOpen={isLoginModalOpen}
+        onClose={() => {
+          setIsLoginModalOpen(false);
+          setPendingAction(null);
+        }}
+        title={loginPromptTitle}
+      />
     </div>
   );
 }

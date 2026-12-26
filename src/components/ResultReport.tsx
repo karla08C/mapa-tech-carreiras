@@ -10,7 +10,8 @@ const SocialShareModal = lazy(() =>
   import('./SocialShareModal').then((m) => ({ default: m.SocialShareModal }))
 );
 import {
-  Download,
+  FileDown,
+  Printer,
   Share2,
   Activity,
   Award,
@@ -32,7 +33,9 @@ import {
   Zap,
   Users,
   ShieldCheck,
-  Search
+  Search,
+  FileText,
+  X
 } from 'lucide-react';
 import { RoadmapSection } from './RoadmapSection';
 
@@ -69,6 +72,11 @@ export const ResultReport: React.FC<ResultReportProps> = ({
   onOpenTransitionGuide,
 }) => {
   const [printNotice, setPrintNotice] = useState<string | null>(null);
+  const [showPrintOptions, setShowPrintOptions] = useState(false);
+  const [printPreset, setPrintPreset] = useState<'complete' | 'summary'>('complete');
+  const [printIncludePlans, setPrintIncludePlans] = useState(true);
+  const [printIncludeRoadmap, setPrintIncludeRoadmap] = useState(true);
+  const [printIncludeToolkit, setPrintIncludeToolkit] = useState(true);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [internalBgId, setInternalBgId] = useState<string>('first-job');
   const activeBgId = controlledBgId ?? internalBgId;
@@ -81,6 +89,19 @@ export const ResultReport: React.FC<ResultReportProps> = ({
 
   const [expandedCareerId, setExpandedCareerId] = useState<string | null>(null);
   const [selectedRoadmapAreaId, setSelectedRoadmapAreaId] = useState<string | null>(null);
+
+  const applyPrintPreset = (preset: 'complete' | 'summary') => {
+    setPrintPreset(preset);
+    if (preset === 'complete') {
+      setPrintIncludePlans(true);
+      setPrintIncludeRoadmap(true);
+      setPrintIncludeToolkit(true);
+    } else {
+      setPrintIncludePlans(false);
+      setPrintIncludeRoadmap(false);
+      setPrintIncludeToolkit(false);
+    }
+  };
 
   const profile = PROFILES[dominant];
   const secondaryProfile = PROFILES[secondary];
@@ -159,9 +180,10 @@ export const ResultReport: React.FC<ResultReportProps> = ({
 
   const handleDownloadReport = () => {
     const previousTitle = document.title;
-    document.title = buildPdfFileTitle();
+    const modeSuffix = printPreset === 'summary' ? '-Resumo' : '';
+    document.title = `${buildPdfFileTitle()}${modeSuffix}`;
     setPrintNotice(
-      'Na janela de impressão, selecione "Salvar como PDF" no campo Destino para baixar o relatório em A4.'
+      'Na janela de impressão, escolha "Salvar como PDF" em Destino e mantenha "Gráficos de plano de fundo" ativado para preservar as cores em A4.'
     );
 
     const restoreTitle = () => {
@@ -170,65 +192,218 @@ export const ResultReport: React.FC<ResultReportProps> = ({
     };
     window.addEventListener('afterprint', restoreTitle);
 
-    window.print();
+    window.requestAnimationFrame(() => {
+      window.setTimeout(() => {
+        window.print();
+      }, 40);
+    });
 
     window.setTimeout(() => {
       setPrintNotice(null);
-    }, 8000);
+    }, 10000);
   };
+
+  const reportPrintClasses = [
+    'space-y-8 relative',
+    printIncludePlans ? 'print-include-plans' : '',
+    !printIncludeRoadmap ? 'print-hide-roadmap' : '',
+    !printIncludeToolkit ? 'print-hide-toolkit' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
 
   return (
     <div className="w-full max-w-5xl mx-auto px-4 py-8 space-y-8">
       {/* Top Action Bar */}
-      <div className="glass p-4 flex flex-wrap items-center justify-between gap-3 no-print">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={onRestart}
-            className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-white/60 dark:bg-white/5 hover:bg-white dark:hover:bg-white/10 border border-[var(--line)] transition cursor-pointer"
-          >
-            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-            Refazer Teste
-          </button>
+      <div className="glass p-4 space-y-3 no-print">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onRestart}
+              className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white bg-white/60 dark:bg-white/5 hover:bg-white dark:hover:bg-white/10 border border-[var(--line)] transition cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+              Refazer Teste
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Dedicated PDF Export & Optimized Print Control Group */}
+            <div className="inline-flex items-stretch rounded-xl overflow-hidden shadow-2xs">
+              <button
+                type="button"
+                onClick={handleDownloadReport}
+                className="btn-accent flex items-center gap-1.5 px-4 py-2 text-xs font-semibold transition cursor-pointer whitespace-nowrap rounded-l-xl"
+                title="Exportar relatório otimizado em PDF ou imprimir em formato A4"
+                aria-label="Exportar PDF e Imprimir Relatório Otimizado em A4"
+              >
+                <FileDown className="w-3.5 h-3.5" aria-hidden="true" />
+                Exportar PDF / Imprimir
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowPrintOptions((prev) => !prev)}
+                aria-expanded={showPrintOptions}
+                aria-controls="pdf-print-options-panel"
+                title="Configurar formato de impressão A4 (Completo ou Resumo Executivo)"
+                className={`flex items-center gap-1 px-2.5 py-2 text-xs font-semibold border-l border-white/25 transition cursor-pointer rounded-r-xl ${
+                  showPrintOptions
+                    ? 'bg-indigo-800 text-white'
+                    : 'bg-indigo-700 hover:bg-indigo-800 text-indigo-50'
+                }`}
+              >
+                <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="hidden sm:inline">A4</span>
+                {showPrintOptions ? (
+                  <ChevronUp className="w-3 h-3" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="w-3 h-3" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsShareModalOpen(true)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 dark:bg-indigo-500/20 hover:bg-slate-800 dark:hover:bg-indigo-500/30 text-white dark:text-indigo-200 border border-slate-900 dark:border-indigo-500/40 transition cursor-pointer whitespace-nowrap"
+            >
+              <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
+              Compartilhar
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenAiCoach}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white border border-slate-200 dark:border-slate-700/60 transition cursor-pointer whitespace-nowrap"
+            >
+              <BrainCircuit className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
+              Plano de 90 Dias
+            </button>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleDownloadReport}
-            className="btn-accent flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer whitespace-nowrap"
-            title="Exportar relatório formatado em PDF (A4)"
-            aria-label="Baixar Relatório em PDF"
+        {/* Dedicated Print / PDF Layout Configuration Drawer */}
+        {showPrintOptions && (
+          <div
+            id="pdf-print-options-panel"
+            className="pt-3.5 border-t border-[var(--line)] space-y-3.5"
           >
-            <Download className="w-3.5 h-3.5" aria-hidden="true" />
-            Baixar Relatório
-          </button>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[var(--a1)]" aria-hidden="true" />
+                <span className="text-xs font-semibold text-[var(--fg)]">
+                  Configuração de Exportação PDF e Impressão (A4)
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowPrintOptions(false)}
+                aria-label="Fechar opções de PDF"
+                className="p-1 rounded-lg text-[var(--muted)] hover:text-[var(--fg)] transition cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
+            </div>
 
-          <button
-            type="button"
-            onClick={() => setIsShareModalOpen(true)}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-900 dark:bg-indigo-500/20 hover:bg-slate-800 dark:hover:bg-indigo-500/30 text-white dark:text-indigo-200 border border-slate-900 dark:border-indigo-500/40 transition cursor-pointer whitespace-nowrap"
-          >
-            <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
-            Compartilhar
-          </button>
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-3.5 items-stretch">
+              {/* Preset Selector */}
+              <div className="md:col-span-5 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  aria-pressed={printPreset === 'complete'}
+                  onClick={() => applyPrintPreset('complete')}
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                    printPreset === 'complete'
+                      ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
+                      : 'border-[var(--line)] bg-white/60 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  <div className="text-xs font-semibold text-[var(--fg)]">
+                    Relatório Completo
+                  </div>
+                  <p className="text-[11px] text-[var(--muted)] mt-0.5 leading-snug">
+                    Inclui Plano de 30 Dias, Trilha e Currículo/LinkedIn.
+                  </p>
+                </button>
 
-          <button
-            type="button"
-            onClick={onOpenAiCoach}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-50 dark:bg-slate-800/80 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white border border-slate-200 dark:border-slate-700/60 transition cursor-pointer whitespace-nowrap"
-          >
-            <BrainCircuit className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" aria-hidden="true" />
-            Plano de 90 Dias
-          </button>
-        </div>
+                <button
+                  type="button"
+                  aria-pressed={printPreset === 'summary'}
+                  onClick={() => applyPrintPreset('summary')}
+                  className={`p-3 rounded-xl border text-left transition cursor-pointer ${
+                    printPreset === 'summary'
+                      ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-950/40'
+                      : 'border-[var(--line)] bg-white/60 dark:bg-slate-900/50 hover:border-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  <div className="text-xs font-semibold text-[var(--fg)]">
+                    Resumo Executivo
+                  </div>
+                  <p className="text-[11px] text-[var(--muted)] mt-0.5 leading-snug">
+                    Versão enxuta com Perfil, Radar, Top 3 e Síntese Prática.
+                  </p>
+                </button>
+              </div>
+
+              {/* Section Toggles */}
+              <div className="md:col-span-4 p-3 rounded-xl bg-slate-50/80 dark:bg-slate-950/60 border border-[var(--line)] space-y-2 text-xs">
+                <label className="flex items-start gap-2 cursor-pointer text-[var(--fg)]">
+                  <input
+                    type="checkbox"
+                    checked={printIncludePlans}
+                    onChange={(e) => setPrintIncludePlans(e.target.checked)}
+                    className="mt-0.5 accent-indigo-600 rounded cursor-pointer"
+                  />
+                  <span className="leading-snug">Expandir Planos de 30 Dias e 1º Projeto (Top 3)</span>
+                </label>
+                <label className="flex items-start gap-2 cursor-pointer text-[var(--fg)]">
+                  <input
+                    type="checkbox"
+                    checked={printIncludeRoadmap}
+                    onChange={(e) => setPrintIncludeRoadmap(e.target.checked)}
+                    className="mt-0.5 accent-indigo-600 rounded cursor-pointer"
+                  />
+                  <span className="leading-snug">Incluir Trilha de Estudos (roadmap.sh)</span>
+                </label>
+                <label className="flex items-start gap-2 cursor-pointer text-[var(--fg)]">
+                  <input
+                    type="checkbox"
+                    checked={printIncludeToolkit}
+                    onChange={(e) => setPrintIncludeToolkit(e.target.checked)}
+                    className="mt-0.5 accent-indigo-600 rounded cursor-pointer"
+                  />
+                  <span className="leading-snug">Incluir Guia de LinkedIn/CV e Checklist</span>
+                </label>
+              </div>
+
+              {/* Action & Guidance */}
+              <div className="md:col-span-3 flex flex-col justify-between gap-2.5 p-3 rounded-xl bg-indigo-50/50 dark:bg-indigo-950/25 border border-indigo-200/70 dark:border-indigo-500/25">
+                <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                  Cores e contraste são ajustados automaticamente para papel branco A4, mesmo no modo escuro.
+                </p>
+                <button
+                  type="button"
+                  onClick={handleDownloadReport}
+                  className="btn-accent w-full inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" aria-hidden="true" />
+                  Gerar PDF / Imprimir
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Inline PDF Export Hint */}
       <div aria-live="polite" className="no-print">
         {printNotice && (
           <div className="bg-indigo-50/80 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-500/30 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-indigo-900 dark:text-indigo-200">
-            <span>{printNotice}</span>
+            <div className="flex items-center gap-2">
+              <Printer className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" aria-hidden="true" />
+              <span>{printNotice}</span>
+            </div>
             <button
               type="button"
               onClick={() => setPrintNotice(null)}
@@ -241,30 +416,30 @@ export const ResultReport: React.FC<ResultReportProps> = ({
       </div>
 
       {/* Printable Report Container */}
-      <article aria-label="Relatório comportamental Mapa Tech" className="space-y-8 relative">
+      <article aria-label="Relatório comportamental Mapa Tech" className={reportPrintClasses}>
         {/* Print-Only Clean Executive Header */}
-        <div className="print-only mb-6 pb-4 border-b border-slate-300">
-          <div className="flex items-center justify-between">
+        <div className="print-only mb-5 pb-4 border-b-2 border-slate-800">
+          <div className="flex items-start justify-between gap-4">
             <div>
-              <div className="text-[11px] font-mono text-indigo-800 font-bold tracking-wider">
-                Relatório de Análise de Perfil Comportamental
+              <div className="text-[10px] font-mono text-indigo-800 font-bold tracking-wider uppercase">
+                Mapa Tech · {printPreset === 'summary' ? 'Resumo Executivo A4' : 'Relatório Completo A4'}
               </div>
-              <h1 className="text-2xl font-bold text-slate-900 mt-0.5">
-                Mapa Tech · Perfil {profile.title}
+              <h1 className="text-2xl font-bold text-slate-900 mt-1">
+                Perfil {profile.title} · Apoio {secondaryProfile.title}
               </h1>
               <p className="text-xs text-slate-600 mt-0.5">
-                Mapeamento comportamental para iniciantes e transição de carreira em tecnologia
+                Ponto de partida: <strong className="text-slate-900">{selectedBg.label}</strong>
               </p>
             </div>
-            <div className="text-right text-xs text-slate-700 space-y-0.5 tabular-nums">
+            <div className="text-right text-xs text-slate-700 space-y-0.5 tabular-nums shrink-0">
               <div>
-                Profissional: <strong className="text-slate-900">{name || 'Profissional Tech'}</strong>
+                Participante: <strong className="text-slate-900">{name.trim() || 'Não informado'}</strong>
               </div>
               <div>
-                Data de Emissão: <strong>{new Date().toLocaleDateString('pt-BR')}</strong>
+                Emissão: <strong className="text-slate-900">{new Date().toLocaleDateString('pt-BR')}</strong>
               </div>
-              <div className="font-mono text-[11px] text-slate-600">
-                Exec:{pct.D}% | Cone:{pct.I}% | Cons:{pct.S}% | Anal:{pct.C}%
+              <div className="font-mono text-[10px] text-slate-700 pt-0.5">
+                Executor {pct.D}% · Conector {pct.I}% · Consistente {pct.S}% · Analítico {pct.C}%
               </div>
             </div>
           </div>
@@ -373,7 +548,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({
         </div>
 
         {/* 2. Mapeamento Comportamental (Radar & Distribuição) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start rv">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start rv print-two-col">
           {/* Radar Chart Column */}
           <div className="print-card glass lg:col-span-6 p-6 flex flex-col items-center justify-center">
             <div className="w-full flex items-center justify-between gap-2 mb-1.5">
@@ -680,67 +855,72 @@ export const ResultReport: React.FC<ResultReportProps> = ({
                     </div>
                   </div>
 
-                  {isExpanded && (
-                    <div className="mt-4 pt-4 border-t border-slate-200/80 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-                      <div className="space-y-2">
-                        <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
-                          <BookOpen className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
-                          Por onde começar nos primeiros 30 dias:
+                  <div
+                    className={`mt-4 pt-4 border-t border-slate-200/80 dark:border-slate-800 grid-cols-1 md:grid-cols-2 gap-4 text-xs ${
+                      isExpanded ? 'grid' : 'hidden print-plan-details'
+                    }`}
+                  >
+                    <div className="space-y-2">
+                      <div className="font-semibold text-slate-900 dark:text-white flex items-center gap-1.5">
+                        <BookOpen className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                        Por onde começar nos primeiros 30 dias:
+                      </div>
+                      <ul className="space-y-1.5 text-slate-600 dark:text-slate-300">
+                        {entry.first30Days.map((step, sIdx) => (
+                          <li key={sIdx} className="leading-relaxed">
+                            <strong className="text-indigo-700 dark:text-indigo-300 font-mono">
+                              {step.week}:
+                            </strong>{' '}
+                            {step.focus}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="space-y-3">
+                      <div>
+                        <div className="font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
+                          Você vai se identificar se:
                         </div>
-                        <ul className="space-y-1.5 text-slate-600 dark:text-slate-300">
-                          {entry.first30Days.map((step, sIdx) => (
-                            <li key={sIdx} className="leading-relaxed">
-                              <strong className="text-indigo-700 dark:text-indigo-300 font-mono">
-                                {step.week}:
-                              </strong>{' '}
-                              {step.focus}
+                        <ul className="space-y-1 text-slate-600 dark:text-slate-300">
+                          {entry.likeIf.map((item, i) => (
+                            <li key={i} className="flex items-start gap-1.5">
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <span>{item}</span>
                             </li>
                           ))}
                         </ul>
                       </div>
 
-                      <div className="space-y-3">
-                        <div>
-                          <div className="font-semibold text-emerald-700 dark:text-emerald-400 mb-1">
-                            Você vai se identificar se:
-                          </div>
-                          <ul className="space-y-1 text-slate-600 dark:text-slate-300">
-                            {entry.likeIf.map((item, i) => (
-                              <li key={i} className="flex items-start gap-1.5">
-                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
-                                <span>{item}</span>
-                              </li>
-                            ))}
-                          </ul>
+                      <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1">
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          1º Projeto para seu Portfólio:
                         </div>
-
-                        <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1">
-                          <div className="font-semibold text-slate-900 dark:text-white">
-                            1º Projeto para seu Portfólio:
-                          </div>
-                          <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
-                            {entry.starterProject}
-                          </p>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-1">
-                            Ferramentas gratuitas: {entry.freeTools.join(' · ')}
-                          </div>
-                          {entry.roadmapUrl && (
-                            <div className="pt-2">
-                              <a
-                                href={entry.roadmapUrl}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-white underline underline-offset-2 transition"
-                              >
-                                <span>{entry.roadmapLabel || 'Abrir trilha no roadmap.sh'}</span>
-                                <ExternalLink className="w-3.5 h-3.5" />
-                              </a>
+                        <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                          {entry.starterProject}
+                        </p>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 pt-1">
+                          Ferramentas gratuitas: {entry.freeTools.join(' · ')}
+                        </div>
+                        {entry.roadmapUrl && (
+                          <div className="pt-2">
+                            <a
+                              href={entry.roadmapUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="no-print inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-700 dark:text-indigo-300 hover:text-indigo-900 dark:hover:text-white underline underline-offset-2 transition"
+                            >
+                              <span>{entry.roadmapLabel || 'Abrir trilha no roadmap.sh'}</span>
+                              <ExternalLink className="w-3.5 h-3.5" />
+                            </a>
+                            <div className="print-only text-[10px] font-mono text-slate-600">
+                              Trilha guiada: {entry.roadmapUrl}
                             </div>
-                          )}
-                        </div>
+                          </div>
+                        )}
                       </div>
                     </div>
-                  )}
+                  </div>
                 </div>
               );
             })}
@@ -793,6 +973,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({
           resultAreas={activeResultAreas}
           selectedAreaId={selectedRoadmapAreaId}
           onSelectAreaId={(id) => setSelectedRoadmapAreaId(id)}
+          className="print-section-roadmap print-page-break"
         />
 
         {/* 5. Diagnóstico Comportamental: Pontos Fortes, Atenção & Evolução */}
@@ -892,6 +1073,7 @@ export const ResultReport: React.FC<ResultReportProps> = ({
           dominant={dominant}
           selectedBg={selectedBg}
           topAreas={top3EntryAreas}
+          className="print-section-toolkit print-page-break"
         />
 
         {/* Nota Metodológica */}
@@ -903,31 +1085,41 @@ export const ResultReport: React.FC<ResultReportProps> = ({
           <BrainCircuit className="w-5 h-5 text-[var(--a1)] shrink-0 mt-0.5" aria-hidden="true" />
           <p className="text-xs text-[var(--muted)] leading-relaxed">
             <strong className="font-semibold text-[var(--fg)]">Nota Metodológica do Mapa Tech:</strong>{' '}
-            O motor deste relatório utiliza a metodologia consolidada de análise de perfil comportamental — traduzida nos perfis <strong>Executor, Conector, Consistente e Analítico</strong> — para orientar sua entrada e evolução de carreira em tecnologia.
+            O motor deste relatório utiliza a metodologia de análise de perfil comportamental — traduzida nos perfis <strong>Executor, Conector, Consistente e Analítico</strong> — como ferramenta prática de autoavaliação para orientar escolhas de estudo e carreira em tecnologia (sem caráter clínico ou psicométrico).
           </p>
         </aside>
 
-        {/* 7. Share Banner */}
+        {/* 7. Share & Export Banner */}
         <div className="glass rv p-6 sm:p-7 flex flex-col sm:flex-row items-center justify-between gap-6 no-print" style={{ borderColor: 'rgba(var(--pc), 0.32)' }}>
           <div className="space-y-1.5 text-center sm:text-left">
             <div className="text-xs mono text-[var(--a1)] font-semibold">
-              Compartilhe seu Resultado
+              Salve ou Compartilhe seu Resultado
             </div>
             <h3 className="text-base sm:text-lg font-semibold text-[var(--fg)]">
-              Gere seu Card Social, Resumo em Texto ou Link Único
+              Exporte em PDF (A4) ou Gere seu Card Social
             </h3>
             <p className="text-xs text-[var(--muted)] max-w-xl leading-relaxed">
-              Destaque seu perfil dominante ({profile.title}), sua distribuição comportamental e sua área de entrada recomendada no LinkedIn, X ou WhatsApp.
+              Guarde seu relatório completo de {profile.title} com o plano de 30 dias em PDF otimizado para impressão ou destaque sua área recomendada no LinkedIn, X e WhatsApp.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setIsShareModalOpen(true)}
-            className="btn-accent px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-2 shrink-0 transition cursor-pointer"
-          >
-            <Share2 className="w-4 h-4" />
-            Gerar Card & Compartilhar
-          </button>
+          <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={handleDownloadReport}
+              className="px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-2 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700 transition cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="w-4 h-4 text-[var(--a1)]" aria-hidden="true" />
+              Exportar PDF (A4)
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsShareModalOpen(true)}
+              className="btn-accent px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm flex items-center gap-2 transition cursor-pointer whitespace-nowrap"
+            >
+              <Share2 className="w-4 h-4" aria-hidden="true" />
+              Gerar Card & Compartilhar
+            </button>
+          </div>
         </div>
 
         {/* Footer Signature */}

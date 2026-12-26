@@ -3,14 +3,14 @@
 
 @theme {
   --font-sans: 'Outfit', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --font-display: 'Unbounded', 'Outfit', system-ui, sans-serif;
+  --font-display: 'Plus Jakarta Sans', 'Outfit', system-ui, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
   :root {
     --font-sans: 'Outfit', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-    --font-display: 'Unbounded', 'Outfit', system-ui, sans-serif;
+    --font-display: 'Plus Jakarta Sans', 'Outfit', system-ui, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
 
     /* Refined Executive Palette: Alabaster White, Deep Slate, Royal Indigo & Teal */
@@ -72,9 +72,9 @@
   h2,
   h3,
   h4 {
-    font-family: 'Unbounded', sans-serif;
+    font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
     line-height: 1.12;
-    letter-spacing: -0.025em;
+    letter-spacing: -0.03em;
   }
 
   :focus-visible {
@@ -206,10 +206,10 @@
   z-index: 60;
 }
 
-/* Subtle interactive 3D tilt */
+/* Subtle interactive 3D tilt (never conflicts with .rv entrance) */
 .tilt {
   transform-style: preserve-3d;
-  transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
   will-change: transform;
 }
 
@@ -228,16 +228,34 @@
     0 0 0 1px rgba(var(--pc), 0.22);
 }
 
-/* Scroll Reveal */
+/* Fluid Choreographed Entrance Reveal (Compositor-Only) */
 .rv {
   opacity: 0;
-  transform: translateY(24px);
-  transition: opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1), transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  transform: translate3d(0, 22px, 0) scale(0.986);
+  filter: blur(3px);
+  transition:
+    opacity 0.68s cubic-bezier(0.22, 1, 0.36, 1) var(--rv-delay, 0ms),
+    transform 0.74s cubic-bezier(0.22, 1, 0.36, 1) var(--rv-delay, 0ms),
+    filter 0.62s cubic-bezier(0.22, 1, 0.36, 1) var(--rv-delay, 0ms),
+    border-color 0.22s ease,
+    box-shadow 0.22s ease;
+  will-change: opacity, transform, filter;
+}
+
+.rv-scale {
+  transform: translate3d(0, 20px, 0) scale(0.972);
 }
 
 .rv.on {
   opacity: 1;
-  transform: none;
+  transform: translate3d(0, 0, 0) scale(1);
+  filter: blur(0);
+}
+
+/* Once settled, .tilt cards respond snappily to hover without entrance delay */
+.rv.rv-settled.tilt {
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), border-color 0.2s ease, box-shadow 0.2s ease;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -250,9 +268,11 @@
     scroll-behavior: auto !important;
   }
 
-  .rv {
+  .rv,
+  .rv-scale {
     opacity: 1 !important;
     transform: none !important;
+    filter: none !important;
   }
 
   .tilt {
@@ -281,23 +301,45 @@
   display: none;
 }
 
-/* Clean Professional Print / PDF Export Styles */
+/* Clean Professional Print / PDF Export Styles (A4 Optimized) */
 @media print {
   @page {
     margin: 12mm 14mm;
     size: A4 portrait;
   }
 
+  /* Reset CSS custom properties to high-contrast ink on white paper regardless of dark mode */
+  :root,
+  :root.dark,
+  :root[data-theme="dark"] {
+    --bg: #ffffff !important;
+    --fg: #0f172a !important;
+    --muted: #475569 !important;
+    --card: #ffffff !important;
+    --card-solid: #ffffff !important;
+    --line: #cbd5e1 !important;
+    --a1: #3b49df !important;
+    --a1-deep: #2c35a8 !important;
+    --a2: #0d9488 !important;
+    --pc: 59, 73, 223 !important;
+    --D: #dc2626 !important;
+    --I: #b45309 !important;
+    --S: #047857 !important;
+    --C: #1d4ed8 !important;
+  }
+
   html,
   body,
   .dark,
   .dark body,
+  :root[data-theme="dark"],
   :root[data-theme="dark"] body {
     background: #ffffff !important;
     background-color: #ffffff !important;
     background-image: none !important;
     color: #0f172a !important;
-    font-size: 10pt !important;
+    font-size: 9.5pt !important;
+    line-height: 1.45 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -312,9 +354,38 @@
     display: block !important;
   }
 
-  .rv {
+  /* Conditional Print Configuration Modes */
+  .print-include-plans .print-plan-details {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 12pt !important;
+  }
+
+  .print-hide-roadmap .print-section-roadmap {
+    display: none !important;
+  }
+
+  .print-hide-toolkit .print-section-toolkit {
+    display: none !important;
+  }
+
+  /* Balanced two-column Radar + Breakdown row on A4 paper */
+  .print-two-col {
+    display: grid !important;
+    grid-template-columns: 5fr 7fr !important;
+    gap: 14pt !important;
+    align-items: start !important;
+  }
+
+  .print-two-col > * {
+    grid-column: auto !important;
+  }
+
+  .rv,
+  .rv-scale {
     opacity: 1 !important;
     transform: none !important;
+    filter: none !important;
   }
 
   .glass,
@@ -322,7 +393,8 @@
     background: #ffffff !important;
     backdrop-filter: none !important;
     -webkit-backdrop-filter: none !important;
-    border-color: #e2e8f0 !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 10px !important;
     box-shadow: none !important;
     transform: none !important;
   }
@@ -331,9 +403,13 @@
     padding-bottom: 0 !important;
   }
 
+  article {
+    max-width: none !important;
+  }
+
   /* Normalize dark-mode surfaces and tinted containers for crisp paper/PDF output */
-  .dark [class*='bg-slate-9'],
-  .dark [class*='bg-slate-8'],
+  :is(.dark, [data-theme="dark"]) [class*='bg-slate-9'],
+  :is(.dark, [data-theme="dark"]) [class*='bg-slate-8'],
   .bg-slate-900,
   .bg-slate-950 {
     background-color: #ffffff !important;
@@ -341,67 +417,92 @@
     box-shadow: none !important;
   }
 
-  .dark [class*='bg-indigo-950'],
-  .dark [class*='bg-indigo-900'] {
+  :is(.dark, [data-theme="dark"]) [class*='bg-indigo-950'],
+  :is(.dark, [data-theme="dark"]) [class*='bg-indigo-900'] {
     background-color: #eef2ff !important;
     border-color: #c7d2fe !important;
   }
 
-  .dark .text-white,
-  .dark [class*='text-slate-100'],
-  .dark [class*='text-slate-200'],
+  :is(.dark, [data-theme="dark"]) [class*='bg-emerald-950'] {
+    background-color: #ecfdf5 !important;
+    border-color: #a7f3d0 !important;
+  }
+
+  :is(.dark, [data-theme="dark"]) .text-white,
+  :is(.dark, [data-theme="dark"]) [class*='text-slate-100'],
+  :is(.dark, [data-theme="dark"]) [class*='text-slate-200'],
   .text-white {
     color: #0f172a !important;
   }
 
-  .dark [class*='text-slate-300'],
+  :is(.dark, [data-theme="dark"]) [class*='text-slate-300'],
   .text-slate-200,
   .text-slate-300 {
     color: #334155 !important;
   }
 
-  .dark [class*='text-slate-400'],
+  :is(.dark, [data-theme="dark"]) [class*='text-slate-400'],
   .text-slate-400,
   .text-slate-500 {
     color: #475569 !important;
   }
 
-  .dark [class*='text-indigo-200'],
-  .dark [class*='text-indigo-300'] {
+  :is(.dark, [data-theme="dark"]) [class*='text-indigo-200'],
+  :is(.dark, [data-theme="dark"]) [class*='text-indigo-300'],
+  :is(.dark, [data-theme="dark"]) [class*='text-indigo-400'] {
     color: #3730a3 !important;
   }
 
-  .dark [class*='border-slate-800'],
-  .dark [class*='border-slate-700'],
+  :is(.dark, [data-theme="dark"]) [class*='text-emerald-400'] {
+    color: #047857 !important;
+  }
+
+  :is(.dark, [data-theme="dark"]) [class*='border-slate-800'],
+  :is(.dark, [data-theme="dark"]) [class*='border-slate-700'],
   .border-slate-800,
   .border-slate-700 {
-    border-color: #e2e8f0 !important;
+    border-color: #cbd5e1 !important;
   }
 
   /* Ensure SVG Radar text and grid remain crisp on white paper */
   svg .fill-slate-800,
-  .dark svg [class*='fill-slate-200'] {
+  :is(.dark, [data-theme="dark"]) svg [class*='fill-slate-200'] {
     fill: #0f172a !important;
   }
 
   svg .fill-slate-500,
   svg .fill-slate-400,
-  .dark svg [class*='fill-slate-400'],
-  .dark svg [class*='fill-slate-500'] {
+  :is(.dark, [data-theme="dark"]) svg [class*='fill-slate-400'],
+  :is(.dark, [data-theme="dark"]) svg [class*='fill-slate-500'] {
     fill: #475569 !important;
   }
 
-  .dark svg [class*='stroke-slate-800'] {
+  :is(.dark, [data-theme="dark"]) svg [class*='stroke-slate-800'] {
     stroke: #e2e8f0 !important;
   }
 
-  .dark svg [class*='stroke-slate-700'] {
+  :is(.dark, [data-theme="dark"]) svg [class*='stroke-slate-700'] {
     stroke: #cbd5e1 !important;
   }
 
-  .dark svg [class*='stroke-slate-900'],
-  .dark svg [class*='stroke-slate-950'] {
+  :is(.dark, [data-theme="dark"]) svg [class*='stroke-slate-900'],
+  :is(.dark, [data-theme="dark"]) svg [class*='stroke-slate-950'] {
     stroke: #ffffff !important;
+  }
+
+  /* Tables: clean borders and readable headers on A4 */
+  table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  thead {
+    display: table-header-group !important;
+  }
+
+  tr {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
   }
 
   /* Smart pagination: keep headings with content & avoid splitting compact cards */
@@ -411,6 +512,11 @@
   h4 {
     break-after: avoid !important;
     page-break-after: avoid !important;
+  }
+
+  .print-page-break {
+    break-before: page !important;
+    page-break-before: always !important;
   }
 
   .break-inside-avoid,

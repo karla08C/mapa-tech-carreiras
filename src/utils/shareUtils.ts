@@ -24,7 +24,7 @@ interface CompactPayload {
 export function encodeSharedProfile(data: SharedProfileData): string {
   try {
     const compact: CompactPayload = {
-      n: data.name?.trim() || 'Profissional Tech',
+      n: data.name?.trim() || 'Participante',
       d: data.dominant,
       s: data.secondary,
       p: [data.pct.D, data.pct.I, data.pct.S, data.pct.C],
@@ -67,7 +67,7 @@ export function decodeSharedProfile(encodedString: string): SharedProfileData | 
     };
 
     return {
-      name: compact.n || 'Profissional Tech',
+      name: compact.n || 'Participante',
       dominant: compact.d,
       secondary: compact.s,
       dualCode: `${compact.d}${compact.s}`,
@@ -103,7 +103,7 @@ export function generateSocialPostText(
   const profile = PROFILES[data.dominant];
   const dual = DUAL_PROFILES[data.dualCode || `${data.dominant}${data.secondary}`];
   const title = profile?.title || `Perfil ${data.dominant}`;
-  const userName = data.name || 'Profissional Tech';
+  const userName = data.name?.trim() || 'Participante';
 
   if (platform === 'twitter') {
     return `Meu perfil comportamental no Mapa Tech: ${title}\n` +

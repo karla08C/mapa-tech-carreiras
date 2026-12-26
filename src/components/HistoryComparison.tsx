@@ -1,7 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { User } from 'firebase/auth';
 import { TestRecord, DiscLetter } from '../types/disc';
 import { PROFILES } from '../data/discData';
-import { History, Trash2, ArrowRight, Eye, Calendar, Award, Zap, Users, ShieldCheck, Search } from 'lucide-react';
+import {
+  History,
+  Trash2,
+  ArrowRight,
+  Eye,
+  Calendar,
+  Award,
+  Zap,
+  Users,
+  ShieldCheck,
+  Search,
+  HardDrive,
+  Cloud,
+  CloudUpload,
+  LogIn,
+} from 'lucide-react';
 import { RadarChart } from './RadarChart';
 
 const PROFILE_ICON_MAP: Record<DiscLetter, React.FC<{ className?: string }>> = {
@@ -16,6 +32,11 @@ interface HistoryComparisonProps {
   onDeleteRecord: (id: string) => void;
   onSelectRecord: (record: TestRecord) => void;
   onStartNewTest: () => void;
+  user?: User | null;
+  onOpenLogin?: () => void;
+  localUnsyncedCount?: number;
+  syncingLocal?: boolean;
+  onSyncLocalToCloud?: () => void;
 }
 
 export const HistoryComparison: React.FC<HistoryComparisonProps> = ({
@@ -23,6 +44,11 @@ export const HistoryComparison: React.FC<HistoryComparisonProps> = ({
   onDeleteRecord,
   onSelectRecord,
   onStartNewTest,
+  user = null,
+  onOpenLogin,
+  localUnsyncedCount = 0,
+  syncingLocal = false,
+  onSyncLocalToCloud,
 }) => {
   const [selectedForCompareA, setSelectedForCompareA] = useState<string | null>(
     records[0]?.id || null
@@ -30,6 +56,23 @@ export const HistoryComparison: React.FC<HistoryComparisonProps> = ({
   const [selectedForCompareB, setSelectedForCompareB] = useState<string | null>(
     records[1]?.id || null
   );
+
+  useEffect(() => {
+    if (records.length === 0) {
+      setSelectedForCompareA(null);
+      setSelectedForCompareB(null);
+      return;
+    }
+    if (!selectedForCompareA || !records.some((r) => r.id === selectedForCompareA)) {
+      setSelectedForCompareA(records[0]?.id || null);
+    }
+    if (
+      records.length >= 2 &&
+      (!selectedForCompareB || !records.some((r) => r.id === selectedForCompareB))
+    ) {
+      setSelectedForCompareB(records[1]?.id || null);
+    }
+  }, [records, selectedForCompareA, selectedForCompareB]);
 
   const recordA = records.find((r) => r.id === selectedForCompareA);
   const recordB = records.find((r) => r.id === selectedForCompareB);
@@ -44,15 +87,32 @@ export const HistoryComparison: React.FC<HistoryComparisonProps> = ({
           Nenhum teste salvo ainda
         </h2>
         <p className="text-sm text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-          Ao concluir uma avaliação comportamental no Mapa Tech, o resultado fica salvo aqui para você comparar sua evolução ao longo do tempo.
+          {user
+            ? 'Sua conta está conectada na nuvem. Assim que concluir uma avaliação, o resultado será salvo automaticamente no seu histórico.'
+            : 'Ao concluir uma avaliação comportamental no Mapa Tech, o resultado fica salvo localmente neste navegador ou na sua conta Google.'}
         </p>
-        <button
-          type="button"
-          onClick={onStartNewTest}
-          className="btn-accent px-6 py-3 rounded-xl font-semibold text-xs tracking-wide transition cursor-pointer"
-        >
-          Iniciar Avaliação de 20 Cenários
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <button
+            type="button"
+            onClick={onStartNewTest}
+            className="btn-accent px-6 py-3 rounded-xl font-semibold text-xs tracking-wide transition cursor-pointer"
+          >
+            Iniciar Avaliação de 20 Cenários
+          </button>
+          {user && localUnsyncedCount > 0 && onSyncLocalToCloud && (
+            <button
+              type="button"
+              onClick={onSyncLocalToCloud}
+              disabled={syncingLocal}
+              className="inline-flex items-center gap-2 px-5 py-3 rounded-xl text-xs font-semibold bg-white dark:bg-slate-900 border border-[var(--line)] text-[var(--fg)] hover:border-indigo-400 transition cursor-pointer disabled:opacity-60"
+            >
+              <CloudUpload className="w-4 h-4 text-[var(--a1)]" aria-hidden="true" />
+              {syncingLocal
+                ? 'Importando...'
+                : `Importar ${localUnsyncedCount} ${localUnsyncedCount === 1 ? 'teste local' : 'testes locais'} para a nuvem`}
+            </button>
+          )}
+        </div>
       </div>
     );
   }
@@ -72,6 +132,48 @@ export const HistoryComparison: React.FC<HistoryComparisonProps> = ({
           <p className="text-xs text-[var(--muted)] mt-1">
             Compare como seu perfil se adaptou ao longo dos seus estudos e da sua transição para tecnologia.
           </p>
+          {user ? (
+            <div className="mt-2.5 flex flex-wrap items-center gap-3">
+              <p className="inline-flex items-center gap-1.5 text-xs text-[var(--muted)]">
+                <Cloud className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" aria-hidden="true" />
+                <span>
+                  Sincronizado na nuvem com <strong className="text-[var(--fg)] font-semibold">{user.email}</strong>.
+                </span>
+              </p>
+              {localUnsyncedCount > 0 && onSyncLocalToCloud && (
+                <button
+                  type="button"
+                  onClick={onSyncLocalToCloud}
+                  disabled={syncingLocal}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-semibold bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-500/30 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 transition cursor-pointer disabled:opacity-60"
+                >
+                  <CloudUpload className="w-3.5 h-3.5" aria-hidden="true" />
+                  {syncingLocal
+                    ? 'Sincronizando...'
+                    : `Importar ${localUnsyncedCount} ${localUnsyncedCount === 1 ? 'resultado local' : 'resultados locais'}`}
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="mt-2.5 flex flex-wrap items-center gap-3">
+              <p className="inline-flex items-center gap-1.5 text-xs text-[var(--muted)]">
+                <HardDrive className="w-3.5 h-3.5 text-[var(--a1)] shrink-0" aria-hidden="true" />
+                <span>
+                  Armazenamento local: seus resultados ficam salvos apenas neste navegador.
+                </span>
+              </p>
+              {onOpenLogin && (
+                <button
+                  type="button"
+                  onClick={onOpenLogin}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--a1)] hover:underline cursor-pointer"
+                >
+                  <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                  Entrar com Google para salvar na nuvem
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         <button

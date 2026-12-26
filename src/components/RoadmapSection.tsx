@@ -23,6 +23,7 @@ interface RoadmapSectionProps {
   resultAreas: ResultAreaInput[];
   selectedAreaId?: string | null;
   onSelectAreaId?: (areaId: string) => void;
+  className?: string;
 }
 
 const STORAGE_KEY = 'disc_tech_roadmap_progress';
@@ -33,6 +34,7 @@ export const RoadmapSection: React.FC<RoadmapSectionProps> = ({
   resultAreas,
   selectedAreaId,
   onSelectAreaId,
+  className = '',
 }) => {
   const [groupMode, setGroupMode] = useState<'result' | 'design'>('result');
 
@@ -140,7 +142,7 @@ export const RoadmapSection: React.FC<RoadmapSectionProps> = ({
   return (
     <div
       id="result-roadmap"
-      className="glass rv p-6 sm:p-8 space-y-6 scroll-mt-20"
+      className={`glass rv p-6 sm:p-8 space-y-6 scroll-mt-20 ${className}`.trim()}
     >
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-slate-200/80 dark:border-slate-800 pb-5">
@@ -307,6 +309,10 @@ export const RoadmapSection: React.FC<RoadmapSectionProps> = ({
                 Como estudar esta área com seu perfil {PROFILES[dominant].title}:
               </strong>{' '}
               {activeTrack.discAdvice[dominant]}
+            </div>
+
+            <div className="print-only text-[11px] font-mono text-slate-600 pt-1">
+              Trilha oficial gratuita: <strong className="text-slate-900">{activeTrack.url}</strong> · Progresso salvo: {doneTopics}/{totalTopics} ({completionPct}%)
             </div>
           </div>
 
