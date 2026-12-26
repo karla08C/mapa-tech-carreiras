@@ -1,4 +1,4 @@
-# DISC Tech 2.0 — Mapa Tech
+# Mapa Tech - Carreiras
 
 [![TypeScript](https://img.shields.io/badge/TypeScript-5%2B-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=111827)](https://react.dev/)
@@ -31,7 +31,7 @@
 
 ## Visão Geral do Produto
 
-Escolher a área certa dentro da tecnologia ou conduzir uma transição de carreira sem clareza sobre o próprio perfil gera dispersão e frustração. O **DISC Tech 2.0 (Mapa Tech)** traduz a metodologia comportamental **DISC** para situações reais do cotidiano de squads de engenharia, produto, dados e design.
+Escolher a área certa dentro da tecnologia ou conduzir uma transição de carreira sem clareza sobre o próprio perfil gera dispersão e frustração. O **Mapa Tech - Carreiras** traduz a metodologia comportamental **DISC** para situações reais do cotidiano de squads de engenharia, produto, dados e design.
 
 Ao concluir a avaliação, a pessoa usuária recebe um diagnóstico completo com visualização em gráfico radar, áreas de TI mais alinhadas ao seu perfil, kit de transição para a primeira vaga (Estágio, Trainee ou Júnior) e um mentor com Inteligência Artificial para montar um **Plano Prático de 90 Dias** ou **Treino de Entrevista**.
 
